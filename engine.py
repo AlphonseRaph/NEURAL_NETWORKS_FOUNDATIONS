@@ -1,0 +1,72 @@
+class Value:
+    def __init__(self, data, _parents=(), op=''):
+        self.data = data
+        self._prev = set(_parents)
+        self.op = op
+        self.grad = 0
+        self._backward = lambda: None
+
+    def __add__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        out = Value(self.data + other.data, (self, other), "+")
+        def _backward():
+            # local gradient(1) * outer gradient*
+            self.grad += out.grad
+            other.grad += out.grad
+        out._backward = _backward
+        return out
+    def __mul__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        out = Value(self.data * other.data, (self, other), "*")
+        def _backward():
+            # local gradient(other value) * outer gradient*
+            self.grad += out.grad * other.data
+            other.grad += out.grad * self.data
+        out._backward = _backward
+        return out
+    def relu(self,):
+        out = Value(self.data if self.data > 0 else 0, (self,), "RELU")
+        def _backward():
+            # local gradient = 1 if data > 1 else gradient is 0
+            # gradient = outer gradient * local gradient *
+            self.grad += out.grad * (out.data > 0)
+        out._backward = _backward
+        return out
+    def __pow__(self, other):
+        assert isinstance(other, (int, float)), "power can only support int and float for now"
+        out = Value(self.data**other, (self,), f"**{other}")
+        def _backward():
+            # 
+            self.grad += (other * self.data**(other-1)) * out.grad
+        out._backward = _backward
+        return out
+    def backward(self):
+        topo = []
+        visited = set()
+        def build_topo(v):
+            if v not in visited:
+                visited.add(v)
+                for parent in v._prev:
+                    build_topo(parent)
+                topo.append(v)
+        build_topo(self)
+        self.grad = 1
+        for v in reversed(topo):
+            v._backward()
+
+    def __neg__(self):
+        return self * -1
+    def __radd__(self, other):
+        return self + other
+    def __sub__(self, other):
+        return self + (-other)
+    def __rsub__(self, other):
+        return -other + (-self)
+    def __rmul__(self, other):
+        return self * other
+    def __div__(self, other):
+        return self * other**-1
+    def __rdiv__(self, other):
+        return other *  self**-1
+    def __repr__(self,):
+        return f"Value(data={self.data}, grad={self.grad})"
